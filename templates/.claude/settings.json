@@ -30,7 +30,6 @@
       "Bash(kill *)",
       "Bash(which *)",
       "Bash(find *)",
-      "Bash(rm -rf /Users/song/code/short-bot/dist*)",
       "Read",
       "Write",
       "Edit",
