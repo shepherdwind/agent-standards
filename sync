@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIST_FILE="${ROOT_DIR}/.sync-repos.local.txt"
+
+usage() {
+  cat >&2 <<EOF
+Usage:
+  ./sync <repo-name>
+  ./sync all
+  ./sync /absolute/path/to/repo
+EOF
+  exit 1
+}
+
+normalize_repo_path() {
+  local input="$1"
+  local target_repo
+
+  if [[ "$input" == */* ]]; then
+    target_repo="$input"
+  else
+    target_repo="${ROOT_DIR}/../$input"
+  fi
+
+  if [[ ! -d "$target_repo" ]]; then
+    echo "Target repo does not exist: $target_repo" >&2
+    exit 1
+  fi
+
+  (
+    cd "$target_repo"
+    pwd
+  )
+}
+
+sync_repo() {
+  local target_repo="$1"
+
+  mkdir -p "$target_repo/.claude/skills/dev"
+  mkdir -p "$target_repo/.claude/skills/dev-plan"
+  mkdir -p "$target_repo/.claude/skills/dev-master"
+
+  cp "$ROOT_DIR/templates/.claude/rules.md" "$target_repo/.claude/rules.md"
+  cp "$ROOT_DIR/templates/.claude/settings.json" "$target_repo/.claude/settings.json"
+  cp "$ROOT_DIR/templates/.claude/skills/dev/SKILL.md" "$target_repo/.claude/skills/dev/SKILL.md"
+  cp "$ROOT_DIR/templates/.claude/skills/dev-plan/SKILL.md" "$target_repo/.claude/skills/dev-plan/SKILL.md"
+  cp "$ROOT_DIR/templates/.claude/skills/dev-master/SKILL.md" "$target_repo/.claude/skills/dev-master/SKILL.md"
+
+  {
+    echo "<!-- GENERATED FILE. DO NOT EDIT DIRECTLY. -->"
+    echo "<!-- Source: agent-standards/templates/AGENTS.base.md -->"
+    echo
+    cat "$ROOT_DIR/templates/AGENTS.base.md"
+    if [[ -f "$target_repo/AGENTS.local.md" ]]; then
+      echo
+      echo "## Repository Local Overrides"
+      echo
+      cat "$target_repo/AGENTS.local.md"
+    fi
+  } > "$target_repo/AGENTS.md"
+
+  echo "Synced templates to $target_repo"
+}
+
+register_repo() {
+  local target_repo="$1"
+
+  touch "$LIST_FILE"
+
+  if ! grep -Fxq "$target_repo" "$LIST_FILE"; then
+    printf '%s\n' "$target_repo" >> "$LIST_FILE"
+    echo "Registered repo in $LIST_FILE"
+  fi
+}
+
+sync_all() {
+  local repo
+  local synced_count=0
+
+  if [[ ! -f "$LIST_FILE" ]]; then
+    echo "Repo list does not exist: $LIST_FILE" >&2
+    exit 1
+  fi
+
+  while IFS= read -r repo || [[ -n "$repo" ]]; do
+    if [[ -z "${repo//[[:space:]]/}" || "$repo" =~ ^[[:space:]]*# ]]; then
+      continue
+    fi
+
+    sync_repo "$repo"
+    synced_count=$((synced_count + 1))
+  done < "$LIST_FILE"
+
+  echo "Synced $synced_count repo(s) from $LIST_FILE"
+}
+
+if [[ $# -ne 1 ]]; then
+  usage
+fi
+
+if [[ "$1" == "all" ]]; then
+  sync_all
+  exit 0
+fi
+
+target_repo="$(normalize_repo_path "$1")"
+sync_repo "$target_repo"
+register_repo "$target_repo"
