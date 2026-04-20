@@ -1,7 +1,7 @@
 ---
 name: dev-master
 description: 协调派发任务到子 agent，每个子 agent 执行 /dev 流程
-disable-model-invocation: true
+disable-model-invocation: false
 argument-hint: [起始任务编号，留空则从第一个 pending 开始]
 ---
 

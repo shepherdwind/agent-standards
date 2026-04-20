@@ -1,13 +1,13 @@
 ---
 name: dev
 description: 基于任务计划执行开发，自动识别当前进度并继续
-disable-model-invocation: true
+disable-model-invocation: false
 argument-hint: [任务编号或需求描述，留空则自动继续下一个任务]
 ---
 
 开发指令：$ARGUMENTS
 
-优先遵循 `AGENTS.md`；`.claude/rules.md` 仅作为兼容入口。
+编码规则见 `.claude/rules.md`，工作流和执行约束见 `AGENTS.md`。
 
 ## 流程
 
@@ -68,18 +68,20 @@ codex review --base main
 
 **优先级 2：Gemini CLI**（Codex 不可用时）
 
-分两轮 review：
+分两轮 review。因为文件内容可能包含 shell 特殊字符，**必须先用 Write 工具把 prompt 写入临时文件，再用 `gemini -p @/tmp/review-prompt.txt`**，不要用 `$(cat ...)` 内联。
 
 **第一轮：Spec 合规检查**
 
-```bash
-gemini --approval-mode yolo -p "你是 spec 合规审查员。
+用 Write 工具创建 `/tmp/gemini-review-spec.txt`，内容模板：
+
+```
+你是 spec 合规审查员。
 
 ## 任务要求
-$(cat docs/tasks/NNN-xxx.md)
+<粘贴 docs/tasks/NNN-xxx.md 的内容>
 
 ## 编码规范
-$(cat AGENTS.md)
+<粘贴 AGENTS.md 的内容>
 
 ## 你的工作
 阅读实现代码，逐条对照任务要求验证：
@@ -89,19 +91,27 @@ $(cat AGENTS.md)
 
 报告格式：
 - ✅ 合规（如果全部匹配）
-- ❌ 问题列表（含 file:line 引用和具体问题描述）"
+- ❌ 问题列表（含 file:line 引用和具体问题描述）
+```
+
+然后执行：
+
+```bash
+gemini --approval-mode yolo -p @/tmp/gemini-review-spec.txt
 ```
 
 **第二轮：代码质量检查**
 
-```bash
-gemini --approval-mode yolo -p "你是高级代码审查员。
+用 Write 工具创建 `/tmp/gemini-review-quality.txt`，内容模板：
+
+```
+你是高级代码审查员。
 
 ## 变更范围
-$(git diff --stat main...HEAD)
+<粘贴 git diff --stat main...HEAD 的输出>
 
 ## 编码规范
-$(cat AGENTS.md)
+<粘贴 AGENTS.md 的内容>
 
 ## 审查要点
 1. 代码质量：关注分离、错误处理、类型安全、DRY
@@ -118,7 +128,13 @@ $(cat AGENTS.md)
 每个问题包含：file:line、问题描述、原因、修复建议
 
 ### 结论
-**可以合并？** Yes / No / With fixes"
+**可以合并？** Yes / No / With fixes
+```
+
+然后执行：
+
+```bash
+gemini --approval-mode yolo -p @/tmp/gemini-review-quality.txt
 ```
 
 **优先级 3：Self-Review**（Codex 和 Gemini 都不可用时）
